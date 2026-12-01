@@ -24,11 +24,13 @@ APP_NAME = "BuyRemote"          # nome interno (pastas, servico, pipes): sem esp
 DISPLAY_NAME = "Buy Remote"     # nome exibido nas propriedades do .exe
 COMPANY = "Buy Point"
 
-# Paleta Buy Point (azul / branco / preto)
-BLUE = (0, 87, 217)             # #0057D9
-BLUE_DARK = (0, 58, 150)        # #003A96
+# Paleta Buy Point (vermelho / branco / preto)
+RED = (215, 25, 32)             # #D71920
+RED_DARK = (150, 12, 18)        # #960C12
 WHITE = (255, 255, 255)
 BLACK = (17, 17, 17)            # #111111
+GRAY = (110, 110, 110)
+LIGHT_GRAY = (170, 170, 170)
 
 
 def replace_once(path: Path, pattern: str, repl: str, flags=0) -> None:
@@ -61,15 +63,17 @@ def patch_core(server: str, key: str) -> None:
 
 def patch_theme() -> None:
     common = ROOT / "flutter/lib/common.dart"
-    hexblue = "%02X%02X%02X" % BLUE
+    hexred = "%02X%02X%02X" % RED
     replace_once(common, r"static const Color accent = Color\(0xFF0071FF\);",
-                 f"static const Color accent = Color(0xFF{hexblue});")
+                 f"static const Color accent = Color(0xFF{hexred});")
     replace_once(common, r"static const Color accent50 = Color\(0x770071FF\);",
-                 f"static const Color accent50 = Color(0x77{hexblue});")
+                 f"static const Color accent50 = Color(0x77{hexred});")
     replace_once(common, r"static const Color accent80 = Color\(0xAA0071FF\);",
-                 f"static const Color accent80 = Color(0xAA{hexblue});")
+                 f"static const Color accent80 = Color(0xAA{hexred});")
     replace_once(common, r"static const Color button = Color\(0xFF2C8CFF\);",
-                 f"static const Color button = Color(0xFF{hexblue});")
+                 f"static const Color button = Color(0xFF{hexred});")
+    replace_once(common, r"static const Color idColor = Color\(0xFF00B6F0\);",
+                 f"static const Color idColor = Color(0xFF{hexred});")
 
 
 def patch_exe_metadata() -> None:
@@ -95,31 +99,67 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def make_icon_image(size: int = 512) -> Image.Image:
-    """Icone: logo oficial (buyremote/icon.png) ou provisorio 'BR'."""
+    """Icone: oficial (buyremote/icon.png) ou provisorio (monitor + cursor).
+
+    Desenhado em 4x e reduzido, para bordas suaves.
+    """
     custom = BRAND_DIR / "icon.png"
     if custom.exists():
         return Image.open(custom).convert("RGBA").resize((size, size), Image.LANCZOS)
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    S = 2048
+    u = S / 100.0
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=size // 5, fill=BLUE)
-    d.rounded_rectangle([size * 0.08, size * 0.66, size * 0.92, size * 0.74],
-                        radius=size // 40, fill=BLUE_DARK)
-    f = _font(int(size * 0.42))
-    d.text((size / 2, size * 0.42), "BR", font=f, fill=WHITE, anchor="mm")
-    return img
+    # fundo vermelho com leve faixa inferior mais escura
+    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=22 * u, fill=RED_DARK)
+    d.rounded_rectangle([0, 0, S - 1, S - 6 * u], radius=22 * u, fill=RED)
+    # monitor: moldura branca, tela preta
+    d.rounded_rectangle([17 * u, 20 * u, 83 * u, 66 * u], radius=7 * u, fill=WHITE)
+    d.rounded_rectangle([22 * u, 25 * u, 78 * u, 61 * u], radius=3.5 * u, fill=BLACK)
+    # pe do monitor
+    d.polygon([(44 * u, 66 * u), (56 * u, 66 * u), (59 * u, 76 * u), (41 * u, 76 * u)], fill=WHITE)
+    d.rounded_rectangle([32 * u, 75 * u, 68 * u, 80 * u], radius=2.5 * u, fill=WHITE)
+    # cursor (seta) branco com contorno vermelho, dentro da tela
+    ox, oy, k = 41 * u, 30 * u, 1.05 * u
+    arrow = [(0, 0), (0, 24), (6, 18.5), (10, 27), (14, 25.3), (10, 17), (18, 17)]
+    pts = [(ox + x * k, oy + y * k) for x, y in arrow]
+    d.polygon(pts, fill=WHITE, outline=RED, width=int(1.6 * u))
+    # sinal de conexao (ondas) no canto da tela
+    for i, r in enumerate((5, 9)):
+        cx, cy = 70 * u, 53 * u
+        d.arc([cx - r * u, cy - r * u, cx + r * u, cy + r * u], start=200, end=250,
+              fill=RED, width=int(1.8 * u))
+    d.ellipse([69 * u, 52 * u, 71.5 * u, 54.5 * u], fill=RED)
+    return img.resize((size, size), Image.LANCZOS)
 
 
-def make_logo(text_color, size=(600, 120)) -> Image.Image:
-    """Logo da tela inicial (max 300x60 exibido). Oficial: buyremote/logo.png."""
-    custom = BRAND_DIR / "logo.png"
+def make_logo(dark_bg: bool, size=(900, 180)) -> Image.Image:
+    """Logo horizontal da tela inicial (exibido em ate 300x60).
+
+    Oficial: buyremote/logo.png (claro) e buyremote/logo_dark.png (escuro).
+    """
+    custom = BRAND_DIR / ("logo_dark.png" if dark_bg else "logo.png")
+    if not custom.exists():
+        custom = BRAND_DIR / "logo.png"
     if custom.exists():
         return Image.open(custom).convert("RGBA")
     w, h = size
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    icon = make_icon_image(h).resize((h, h), Image.LANCZOS)
-    img.paste(icon, (0, 0), icon)
-    d.text((h + 24, h / 2), DISPLAY_NAME, font=_font(int(h * 0.5)), fill=text_color, anchor="lm")
+    pad = int(h * 0.06)
+    isz = h - 2 * pad
+    icon = make_icon_image(isz)
+    img.paste(icon, (pad, pad), icon)
+    x = pad + isz + int(h * 0.16)
+    big = _font(int(h * 0.42))
+    small = _font(int(h * 0.15))
+    word1_color = WHITE if dark_bg else BLACK
+    y = h * 0.44
+    d.text((x, y), "Buy", font=big, fill=word1_color, anchor="ls")
+    x2 = x + d.textlength("Buy ", font=big)
+    d.text((x2, y), "Remote", font=big, fill=RED, anchor="ls")
+    d.text((x + 3, h * 0.72), "SUPORTE REMOTO  •  BUY POINT", font=small,
+           fill=LIGHT_GRAY if dark_bg else GRAY, anchor="ls")
     return img
 
 
@@ -134,16 +174,28 @@ def write_icons() -> None:
                     ("flutter/assets/icon.png", 256)):
         icon.resize((px, px), Image.LANCZOS).save(ROOT / rel)
         print(f"[apply_brand] icone: {rel}")
-    make_logo(BLACK).save(ROOT / "flutter/assets/logo_light.png")
-    make_logo(WHITE).save(ROOT / "flutter/assets/logo_dark.png")
+    make_logo(dark_bg=False).save(ROOT / "flutter/assets/logo_light.png")
+    make_logo(dark_bg=True).save(ROOT / "flutter/assets/logo_dark.png")
     print("[apply_brand] logos: flutter/assets/logo_light.png, logo_dark.png")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--server", required=True, help="host do hbbs (ID server)")
-    ap.add_argument("--key", required=True, help="conteudo de id_ed25519.pub")
+    ap.add_argument("--server", help="host do hbbs (ID server)")
+    ap.add_argument("--key", help="conteudo de id_ed25519.pub")
+    ap.add_argument("--preview", metavar="PASTA",
+                    help="so gera icone e logos nesta pasta, sem alterar o codigo")
     a = ap.parse_args()
+    if a.preview:
+        out = Path(a.preview)
+        out.mkdir(parents=True, exist_ok=True)
+        make_icon_image(512).save(out / "icon.png")
+        make_logo(dark_bg=False).save(out / "logo_light.png")
+        make_logo(dark_bg=True).save(out / "logo_dark.png")
+        print(f"[apply_brand] previa gerada em {out}")
+        return
+    if not a.server or not a.key:
+        ap.error("--server e --key sao obrigatorios")
     if not re.fullmatch(r"[A-Za-z0-9.\-:\[\]]+", a.server):
         sys.exit("[apply_brand] --server invalido")
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", a.key):

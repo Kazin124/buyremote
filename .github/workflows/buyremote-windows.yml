@@ -133,14 +133,19 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
-          popd
-          mkdir -p ./out
           if [ "${{ matrix.variant }}" = "buyremote" ]; then
+            # O nome do exe interno define a pasta de extracao (%LOCALAPPDATA%\buyremote),
+            # evitando conflito com um RustDesk portatil ja existente.
+            mv ../../rustdesk/rustdesk.exe ../../rustdesk/BuyRemote.exe
+            INNER=BuyRemote.exe
             NAME="BuyRemote-${{ env.VERSION }}-x64.exe"
           else
+            INNER=rustdesk.exe
             NAME="rustdesk-original-${{ env.VERSION }}-x64.exe"
           fi
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/$INNER
+          popd
+          mkdir -p ./out
           mv ./target/release/rustdesk-portable-packer.exe "./out/$NAME"
           sha256sum ./out/*.exe | tee ./out/SHA256SUMS.txt
 
