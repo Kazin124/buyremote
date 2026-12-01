@@ -158,7 +158,7 @@ def make_logo(dark_bg: bool, size=(900, 180)) -> Image.Image:
     d.text((x, y), "Buy", font=big, fill=word1_color, anchor="ls")
     x2 = x + d.textlength("Buy ", font=big)
     d.text((x2, y), "Remote", font=big, fill=RED, anchor="ls")
-    d.text((x + 3, h * 0.72), "SUPORTE REMOTO  •  BUY POINT", font=small,
+    d.text((x + 3, h * 0.72), "SUPORTE REMOTO", font=small,
            fill=LIGHT_GRAY if dark_bg else GRAY, anchor="ls")
     return img
 
